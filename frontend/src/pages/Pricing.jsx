@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 import { useDispatch, useSelector } from 'react-redux';
-import { Check, Crown, Sparkles, Video, Bot, X, Loader2, ShieldCheck } from 'lucide-react';
+import { Check, Crown, Sparkles, Video, Bot, X, Loader2, ShieldCheck, Phone } from 'lucide-react';
 import toast from 'react-hot-toast';
 import confetti from 'canvas-confetti';
 import Navbar from '../components/Navbar';
 import axiosClient from '../utils/axiosClient';
 import { checkAuth } from '../authSlice';
-import { startProCheckout, formatRupees } from '../utils/razorpay';
+import { startProCheckout, confirmProOrder, formatRupees } from '../utils/cashfree';
 
 const FALLBACK_PLANS = [
   { id: 'monthly', name: 'Pro Monthly', amount: 14900, currency: 'INR', days: 30 },
@@ -39,6 +39,8 @@ export default function Pricing() {
   const [plans, setPlans] = useState(FALLBACK_PLANS);
   const [enabled, setEnabled] = useState(true);
   const [busyPlan, setBusyPlan] = useState(null);
+  const [phone, setPhone] = useState(() => localStorage.getItem('codzy_phone') || '');
+  const [searchParams, setSearchParams] = useSearchParams();
 
   useEffect(() => {
     axiosClient.get('/payment/plans')
@@ -55,18 +57,47 @@ export default function Pricing() {
     ? Math.round((1 - yearly.amount / (monthly.amount * 12)) * 100)
     : 0;
 
+  const celebrate = async (proUntil) => {
+    await dispatch(checkAuth());
+    confetti({ particleCount: 140, spread: 80, origin: { y: 0.6 } });
+    toast.success(`Codzy Pro is active until ${formatDate(proUntil)}!`, { duration: 5000 });
+  };
+
+  // Returning from a full-page payment (?order_id=...): confirm it.
+  useEffect(() => {
+    const orderId = searchParams.get('order_id');
+    if (!orderId || !isAuthenticated) return;
+    setSearchParams({}, { replace: true });
+    confirmProOrder(orderId)
+      .then((r) => {
+        if (r.status === 'paid') celebrate(r.proUntil);
+        else if (r.status === 'failed') toast.error('Payment was not completed.');
+        else toast('Payment is still processing. Pro will turn on as soon as it is confirmed.', { icon: '⏳' });
+      })
+      .catch((err) => toast.error(err.message));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAuthenticated]);
+
+  const phoneDigits = phone.replace(/\D/g, '').replace(/^91(?=\d{10}$)/, '');
+  const phoneValid = /^[6-9]\d{9}$/.test(phoneDigits);
+
   const handleBuy = async (planId) => {
     if (!isAuthenticated) {
       navigate('/login');
       return;
     }
+    if (!phoneValid) {
+      toast.error('Enter your 10-digit mobile number first (needed by the payment provider).');
+      return;
+    }
+    localStorage.setItem('codzy_phone', phoneDigits);
     setBusyPlan(planId);
     try {
-      const result = await startProCheckout(planId);
-      if (result.status === 'paid') {
-        await dispatch(checkAuth());
-        confetti({ particleCount: 140, spread: 80, origin: { y: 0.6 } });
-        toast.success(`Codzy Pro is active until ${formatDate(result.proUntil)}!`, { duration: 5000 });
+      const result = await startProCheckout(planId, phoneDigits);
+      if (result.status === 'paid') await celebrate(result.proUntil);
+      else if (result.status === 'failed') toast.error('Payment was not completed.');
+      else if (result.status === 'pending') {
+        toast('Payment is still processing. Pro will turn on as soon as it is confirmed.', { icon: '⏳', duration: 6000 });
       }
     } catch (err) {
       toast.error(err.message);
@@ -104,6 +135,31 @@ export default function Pricing() {
           <p className="text-center text-sm text-amber-300 bg-amber-500/10 border border-amber-500/20 rounded-xl px-4 py-3">
             Payments aren't switched on yet. Please check back soon.
           </p>
+        )}
+
+        {isAuthenticated && enabled && user?.role !== 'Admin' && (
+          <div className="max-w-sm mx-auto">
+            <label htmlFor="pro-phone" className="block text-xs font-medium text-zinc-400 mb-1.5">
+              Mobile number (for payment receipts)
+            </label>
+            <div className={`flex items-center gap-2 px-3 rounded-xl bg-zinc-900 border ${
+              phone && !phoneValid ? 'border-red-500/50' : 'border-white/[0.08] focus-within:border-indigo-500/60'
+            }`}>
+              <Phone className="w-4 h-4 text-zinc-500" />
+              <span className="text-sm text-zinc-500">+91</span>
+              <input
+                id="pro-phone"
+                type="tel"
+                inputMode="numeric"
+                autoComplete="tel-national"
+                maxLength={14}
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder="98765 43210"
+                className="flex-1 bg-transparent py-2.5 text-sm text-white placeholder:text-zinc-600 outline-none"
+              />
+            </div>
+          </div>
         )}
 
         <section className="grid gap-6 md:grid-cols-2">
@@ -181,7 +237,7 @@ export default function Pricing() {
         </section>
 
         <p className="text-center text-xs text-zinc-500">
-          Payments are processed securely by Razorpay (UPI, cards, netbanking, wallets). Pro starts as soon as payment succeeds.
+          Payments are processed securely by Cashfree (UPI, cards, netbanking, wallets). Pro starts as soon as payment succeeds.
         </p>
       </main>
     </div>

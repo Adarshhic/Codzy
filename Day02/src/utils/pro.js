@@ -17,20 +17,20 @@ const proFields = (user) => ({
 });
 
 /**
- * Mark a Razorpay order as paid and extend the user's Pro.
- * Safe to call more than once for the same order (the browser callback and
- * the webhook both call it): only the first call extends Pro.
+ * Mark a payment-provider order as paid and extend the user's Pro.
+ * Safe to call more than once for the same order (the browser's verify call
+ * and the webhook both call it): only the first call extends Pro.
  * Returns { applied, payment, proUntil }.
  */
-const markOrderPaid = async ({ razorpayOrderId, razorpayPaymentId }) => {
+const markOrderPaid = async ({ providerOrderId, providerPaymentId }) => {
   return prisma.$transaction(async (tx) => {
-    const payment = await tx.payment.findUnique({ where: { razorpayOrderId } });
+    const payment = await tx.payment.findUnique({ where: { providerOrderId } });
     if (!payment) return { applied: false, payment: null, proUntil: null };
 
     // Claim the payment: only one caller can move it to "paid".
     const claimed = await tx.payment.updateMany({
       where: { id: payment.id, status: { not: 'paid' } },
-      data: { status: 'paid', razorpayPaymentId, paidAt: new Date() }
+      data: { status: 'paid', providerPaymentId, paidAt: new Date() }
     });
     if (claimed.count === 0) {
       const user = await tx.user.findUnique({ where: { id: payment.userId }, select: { proUntil: true } });

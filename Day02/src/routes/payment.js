@@ -3,7 +3,7 @@ const userMiddleware = require('../middleware/userMiddleware');
 const { getPlans, getStatus, createOrder, verifyPayment } = require('../controllers/payment');
 
 // The webhook route is mounted separately in index.js, before express.json(),
-// because Razorpay's signature is computed over the raw request body.
+// because Cashfree's signature is computed over the raw request body.
 const paymentRouter = express.Router();
 
 paymentRouter.get('/plans', getPlans);

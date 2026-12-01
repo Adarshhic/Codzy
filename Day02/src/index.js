@@ -94,7 +94,7 @@ app.set('io', io);
 
 // --- Core middleware (must come before routes) ---
 app.use(cookieParser());
-// Razorpay webhook needs the raw body for signature checks, so it is
+// Cashfree webhook needs the raw body for signature checks, so it is
 // registered before express.json().
 app.post('/payment/webhook', express.raw({ type: 'application/json' }), handleWebhook);
 app.use(express.json());

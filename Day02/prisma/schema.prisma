@@ -268,7 +268,7 @@ model BlacklistedToken {
   @@map("blacklisted_tokens")
 }
 
-// Razorpay payments for Codzy Pro. Amount is in paise.
+// Codzy Pro payments (Cashfree). Amount is in paise.
 model Payment {
   id                String    @id
   userId            String
@@ -276,8 +276,9 @@ model Payment {
   amount            Int
   currency          String    @default("INR")
   status            String    @default("created") // created | paid | failed
-  razorpayOrderId   String    @unique
-  razorpayPaymentId String?   @unique
+  provider          String    @default("cashfree")
+  providerOrderId   String    @unique
+  providerPaymentId String?   @unique
   proFrom           DateTime?
   proUntil          DateTime?
   paidAt            DateTime?

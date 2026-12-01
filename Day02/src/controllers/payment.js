@@ -1,24 +1,36 @@
 const crypto = require('crypto');
-const Razorpay = require('razorpay');
 const prisma = require('../config/prisma');
 const { PLANS } = require('../config/plans');
 const { generateId } = require('../utils/idGenerator');
 const { markOrderPaid, proFields } = require('../utils/pro');
 
-let razorpayClient = null;
-const getRazorpay = () => {
-  if (!process.env.RAZORPAY_KEY_ID || !process.env.RAZORPAY_KEY_SECRET) return null;
-  if (!razorpayClient) {
-    razorpayClient = new Razorpay({
-      key_id: process.env.RAZORPAY_KEY_ID,
-      key_secret: process.env.RAZORPAY_KEY_SECRET
-    });
-  }
-  return razorpayClient;
-};
+// ---------- Cashfree Payment Gateway (PG API) ----------
+const CF_API_VERSION = '2023-08-01';
+const cfMode = () => (process.env.CASHFREE_ENV === 'production' ? 'production' : 'sandbox');
+const cfBase = () =>
+  cfMode() === 'production' ? 'https://api.cashfree.com/pg' : 'https://sandbox.cashfree.com/pg';
+const cfConfigured = () => Boolean(process.env.CASHFREE_APP_ID && process.env.CASHFREE_SECRET_KEY);
 
-const hmacHex = (secret, data) =>
-  crypto.createHmac('sha256', secret).update(data).digest('hex');
+const cfRequest = async (method, path, body) => {
+  const res = await fetch(cfBase() + path, {
+    method,
+    headers: {
+      'x-client-id': process.env.CASHFREE_APP_ID,
+      'x-client-secret': process.env.CASHFREE_SECRET_KEY,
+      'x-api-version': CF_API_VERSION,
+      'content-type': 'application/json'
+    },
+    body: body ? JSON.stringify(body) : undefined,
+    signal: AbortSignal.timeout(15000)
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err = new Error(data.message || `Cashfree request failed (${res.status})`);
+    err.status = res.status;
+    throw err;
+  }
+  return data;
+};
 
 // Constant-time comparison so signatures can't be guessed byte by byte.
 const safeEqual = (a, b) => {
@@ -27,16 +39,48 @@ const safeEqual = (a, b) => {
   return ab.length === bb.length && crypto.timingSafeEqual(ab, bb);
 };
 
+/**
+ * Ask Cashfree for the order's real status and apply it. Never trusts the
+ * browser or the webhook body for whether an order was paid.
+ * Returns { status: 'paid' | 'pending' | 'failed', proUntil? }.
+ */
+const confirmOrder = async (payment) => {
+  const order = await cfRequest('GET', `/orders/${encodeURIComponent(payment.providerOrderId)}`);
+  const amountPaise = Math.round(Number(order.order_amount) * 100);
+
+  if (order.order_status === 'PAID') {
+    if (amountPaise !== payment.amount || order.order_currency !== payment.currency) {
+      console.warn(`Cashfree amount mismatch for ${payment.providerOrderId}`);
+      return { status: 'failed' };
+    }
+    let providerPaymentId = null;
+    try {
+      const attempts = await cfRequest('GET', `/orders/${encodeURIComponent(payment.providerOrderId)}/payments`);
+      const success = (attempts || []).find((p) => p.payment_status === 'SUCCESS');
+      providerPaymentId = success ? String(success.cf_payment_id) : null;
+    } catch (e) {
+      console.warn('Could not fetch Cashfree payment id:', e.message);
+    }
+    const result = await markOrderPaid({ providerOrderId: payment.providerOrderId, providerPaymentId });
+    return { status: 'paid', proUntil: result.proUntil };
+  }
+
+  if (order.order_status === 'EXPIRED' || order.order_status === 'TERMINATED') {
+    await prisma.payment.updateMany({
+      where: { id: payment.id, status: 'created' },
+      data: { status: 'failed' }
+    });
+    return { status: 'failed' };
+  }
+  return { status: 'pending' }; // ACTIVE: not paid (yet)
+};
+
 const publicPlans = () =>
   Object.values(PLANS).map(({ id, name, amount, currency, days }) => ({ id, name, amount, currency, days }));
 
 // GET /payment/plans (public)
 const getPlans = (req, res) => {
-  res.status(200).json({
-    plans: publicPlans(),
-    keyId: process.env.RAZORPAY_KEY_ID || null,
-    enabled: Boolean(getRazorpay())
-  });
+  res.status(200).json({ plans: publicPlans(), enabled: cfConfigured(), mode: cfMode() });
 };
 
 // GET /payment/status
@@ -47,17 +91,16 @@ const getStatus = async (req, res) => {
     take: 20,
     select: {
       id: true, plan: true, amount: true, currency: true, status: true,
-      razorpayPaymentId: true, proUntil: true, paidAt: true, createdAt: true
+      providerOrderId: true, proUntil: true, paidAt: true, createdAt: true
     }
   });
   res.status(200).json({ ...proFields(req.user), payments });
 };
 
-// POST /payment/create-order  { plan: "monthly" | "yearly" }
+// POST /payment/create-order  { plan: "monthly" | "yearly", phone: "9876543210" }
 const createOrder = async (req, res) => {
   try {
-    const razorpay = getRazorpay();
-    if (!razorpay) {
+    if (!cfConfigured()) {
       return res.status(503).json({ message: 'Payments are not configured on the server yet.' });
     }
 
@@ -65,13 +108,31 @@ const createOrder = async (req, res) => {
     if (!plan) {
       return res.status(400).json({ message: `plan must be one of: ${Object.keys(PLANS).join(', ')}` });
     }
+    // Cashfree requires a customer phone number.
+    const phone = String(req.body?.phone || '').replace(/\D/g, '').replace(/^91(?=\d{10}$)/, '');
+    if (!/^[6-9]\d{9}$/.test(phone)) {
+      return res.status(400).json({ message: 'Please enter a valid 10-digit Indian mobile number.' });
+    }
 
     const paymentId = generateId();
-    const order = await razorpay.orders.create({
-      amount: plan.amount,
-      currency: plan.currency,
-      receipt: `codzy_${paymentId}`,
-      notes: { userId: req.user.id, plan: plan.id, paymentId }
+    const providerOrderId = `codzy_${paymentId}`;
+    const clientUrl = (process.env.CLIENT_URL || '').split(',')[0].trim().replace(/\/$/, '');
+
+    const order = await cfRequest('POST', '/orders', {
+      order_id: providerOrderId,
+      order_amount: plan.amount / 100,
+      order_currency: plan.currency,
+      order_note: plan.name,
+      customer_details: {
+        customer_id: req.user.id,
+        customer_name: [req.user.FirstName, req.user.LastName].filter(Boolean).join(' '),
+        customer_email: req.user.EmailId,
+        customer_phone: phone
+      },
+      order_meta: clientUrl.startsWith('https://')
+        ? { return_url: `${clientUrl}/pricing?order_id={order_id}` }
+        : undefined,
+      order_tags: { plan: plan.id, userId: req.user.id }
     });
 
     await prisma.payment.create({
@@ -82,99 +143,89 @@ const createOrder = async (req, res) => {
         amount: plan.amount,
         currency: plan.currency,
         status: 'created',
-        razorpayOrderId: order.id
+        provider: 'cashfree',
+        providerOrderId
       }
     });
 
     res.status(201).json({
-      orderId: order.id,
+      orderId: providerOrderId,
+      paymentSessionId: order.payment_session_id,
+      mode: cfMode(),
       amount: plan.amount,
       currency: plan.currency,
-      keyId: process.env.RAZORPAY_KEY_ID,
-      plan: { id: plan.id, name: plan.name, days: plan.days },
-      prefill: {
-        name: [req.user.FirstName, req.user.LastName].filter(Boolean).join(' '),
-        email: req.user.EmailId
-      }
+      plan: { id: plan.id, name: plan.name, days: plan.days }
     });
   } catch (error) {
-    console.error('Create order error:', error?.error || error);
+    console.error('Create order error:', error.message);
     res.status(502).json({ message: 'Could not start the payment. Please try again.' });
   }
 };
 
-// POST /payment/verify  (called by the browser after Razorpay Checkout succeeds)
+// POST /payment/verify  { orderId }  (called by the browser after checkout)
 const verifyPayment = async (req, res) => {
   try {
-    const { razorpay_order_id, razorpay_payment_id, razorpay_signature } = req.body || {};
-    if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
-      return res.status(400).json({ message: 'Missing payment details' });
-    }
-    if (!process.env.RAZORPAY_KEY_SECRET) {
+    const orderId = String(req.body?.orderId || '');
+    if (!orderId) return res.status(400).json({ message: 'Missing orderId' });
+    if (!cfConfigured()) {
       return res.status(503).json({ message: 'Payments are not configured on the server yet.' });
     }
 
-    const expected = hmacHex(process.env.RAZORPAY_KEY_SECRET, `${razorpay_order_id}|${razorpay_payment_id}`);
-    if (!safeEqual(expected, razorpay_signature)) {
-      return res.status(400).json({ message: 'Payment verification failed' });
-    }
-
-    const payment = await prisma.payment.findUnique({ where: { razorpayOrderId: String(razorpay_order_id) } });
+    const payment = await prisma.payment.findUnique({ where: { providerOrderId: orderId } });
     if (!payment || payment.userId !== req.user.id) {
       return res.status(404).json({ message: 'Order not found' });
     }
 
-    const result = await markOrderPaid({
-      razorpayOrderId: payment.razorpayOrderId,
-      razorpayPaymentId: String(razorpay_payment_id)
-    });
-
-    res.status(200).json({
-      message: 'Payment successful. Codzy Pro is active!',
-      isPro: true,
-      proUntil: result.proUntil
-    });
+    const result = await confirmOrder(payment);
+    if (result.status === 'paid') {
+      return res.status(200).json({
+        status: 'paid',
+        message: 'Payment successful. Codzy Pro is active!',
+        isPro: true,
+        proUntil: result.proUntil
+      });
+    }
+    if (result.status === 'failed') {
+      return res.status(402).json({ status: 'failed', message: 'Payment was not completed.' });
+    }
+    return res.status(202).json({ status: 'pending', message: 'Payment not completed yet.' });
   } catch (error) {
-    console.error('Verify payment error:', error);
-    res.status(500).json({ message: 'Could not verify the payment' });
+    console.error('Verify payment error:', error.message);
+    res.status(502).json({ message: 'Could not confirm the payment with Cashfree' });
   }
 };
 
-// POST /payment/webhook  (called by Razorpay; body is the raw JSON buffer)
+// POST /payment/webhook  (called by Cashfree; body is the raw JSON buffer)
 // Backup for when the browser closes before /verify runs.
 const handleWebhook = async (req, res) => {
   try {
-    const secret = process.env.RAZORPAY_WEBHOOK_SECRET;
-    if (!secret) return res.status(503).json({ message: 'Webhook not configured' });
+    if (!cfConfigured()) return res.status(503).json({ message: 'Webhook not configured' });
 
-    const raw = Buffer.isBuffer(req.body) ? req.body : Buffer.from('');
-    const signature = req.headers['x-razorpay-signature'];
-    if (!safeEqual(hmacHex(secret, raw), signature)) {
+    const raw = Buffer.isBuffer(req.body) ? req.body.toString('utf8') : '';
+    const timestamp = req.headers['x-webhook-timestamp'];
+    const signature = req.headers['x-webhook-signature'];
+    const expected = crypto
+      .createHmac('sha256', process.env.CASHFREE_SECRET_KEY)
+      .update(String(timestamp || '') + raw)
+      .digest('base64');
+    if (!timestamp || !safeEqual(expected, signature)) {
       return res.status(400).json({ message: 'Invalid signature' });
     }
 
-    const event = JSON.parse(raw.toString('utf8'));
-    const paymentEntity = event?.payload?.payment?.entity;
-    const orderId = event?.payload?.order?.entity?.id || paymentEntity?.order_id;
+    let event = {};
+    try { event = JSON.parse(raw); } catch { /* test pings may not be JSON */ }
+    const orderId = event?.data?.order?.order_id;
 
-    if ((event.event === 'payment.captured' || event.event === 'order.paid') && orderId && paymentEntity?.id) {
-      const payment = await prisma.payment.findUnique({ where: { razorpayOrderId: orderId } });
-      if (payment && Number(paymentEntity.amount) === payment.amount) {
-        await markOrderPaid({ razorpayOrderId: orderId, razorpayPaymentId: paymentEntity.id });
-      } else if (payment) {
-        console.warn(`Webhook amount mismatch for order ${orderId}`);
-      }
-    } else if (event.event === 'payment.failed' && orderId) {
-      await prisma.payment.updateMany({
-        where: { razorpayOrderId: orderId, status: 'created' },
-        data: { status: 'failed' }
-      });
+    if (orderId) {
+      const payment = await prisma.payment.findUnique({ where: { providerOrderId: String(orderId) } });
+      // Whatever the event says, re-check the order with Cashfree.
+      if (payment && payment.status !== 'paid') await confirmOrder(payment);
     }
 
-    // Always 200 for valid signatures so Razorpay doesn't retry handled events.
+    // 200 for every valid signature so Cashfree doesn't keep retrying.
     res.status(200).json({ received: true });
   } catch (error) {
-    console.error('Webhook error:', error);
+    console.error('Webhook error:', error.message);
     res.status(500).json({ message: 'Webhook processing failed' });
   }
 };
