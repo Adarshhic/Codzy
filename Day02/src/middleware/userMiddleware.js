@@ -1,5 +1,6 @@
 const jwt = require('jsonwebtoken');
 const prisma = require('../config/prisma');
+const { isProActive } = require('../utils/pro');
 const { isTokenBlocked } = require('../utils/tokenBlacklist');
 
 const userMiddleware = async (req, res, next) => {
@@ -40,6 +41,7 @@ const userMiddleware = async (req, res, next) => {
         EmailId: true,
         age: true,
         role: true,
+        proUntil: true,
         createdAt: true,
         updatedAt: true
       }
@@ -54,7 +56,8 @@ const userMiddleware = async (req, res, next) => {
     // 4️⃣ Attach user to request (including _id for backward compatibility)
     req.user = {
       ...user,
-      _id: user.id
+      _id: user.id,
+      isPro: isProActive(user)
     };
 
     next();

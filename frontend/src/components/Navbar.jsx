@@ -17,7 +17,8 @@ import {
   Flame,
   ChevronDown,
   Palette,
-  Check
+  Check,
+  Crown
 } from 'lucide-react';
 import { THEMES, getInitialTheme, applyTheme } from '../utils/theme';
 import toast from 'react-hot-toast';
@@ -88,9 +89,11 @@ export default function Navbar() {
             </div>
             <span className="text-xl font-bold tracking-tight text-white flex items-center gap-1.5">
               CODZY
-              <span className="text-[10px] uppercase tracking-wider font-semibold px-1.5 py-0.5 rounded-full bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">
-                PRO
-              </span>
+              {user?.isPro && (
+                <span className="text-[10px] uppercase tracking-wider font-semibold px-1.5 py-0.5 rounded-full bg-amber-500/10 text-amber-300 border border-amber-500/20">
+                  PRO
+                </span>
+              )}
             </span>
           </NavLink>
 
@@ -197,6 +200,17 @@ export default function Navbar() {
 
           {isAuthenticated ? (
             <>
+              {/* Upgrade button for free users */}
+              {!user?.isPro && (
+                <NavLink
+                  to="/pricing"
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold text-zinc-950 bg-gradient-to-r from-amber-300 to-amber-500 hover:from-amber-200 hover:to-amber-400 shadow-md shadow-amber-500/20 transition-all"
+                >
+                  <Crown className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Go Pro</span>
+                </NavLink>
+              )}
+
               {/* Daily Streak / Activity Badge */}
               <div className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-500/10 border border-amber-500/20 text-amber-300 text-xs font-semibold">
                 <Flame className="w-3.5 h-3.5 text-amber-400 animate-pulse" />
@@ -256,6 +270,19 @@ export default function Navbar() {
                         >
                           <BookOpen className="w-4 h-4 text-zinc-400" />
                           Solve Problems
+                        </NavLink>
+
+                        <NavLink
+                          to="/pricing"
+                          onClick={() => setUserDropdownOpen(false)}
+                          className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-zinc-300 hover:bg-white/[0.06] hover:text-white transition-colors"
+                        >
+                          <Crown className="w-4 h-4 text-amber-400" />
+                          {user?.isPro
+                            ? (user?.role === 'Admin' || !user?.proUntil
+                                ? 'Codzy Pro'
+                                : `Pro until ${new Date(user.proUntil).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}`)
+                            : 'Upgrade to Pro'}
                         </NavLink>
 
                         <button

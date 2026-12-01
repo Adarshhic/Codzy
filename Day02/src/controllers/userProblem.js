@@ -1,4 +1,5 @@
 const { runCodeWithPiston } = require('../utils/problemUtility');
+const { isProActive } = require('../utils/pro');
 const prisma = require('../config/prisma');
 const { generateId } = require('../utils/idGenerator');
 const serializeWithId = require('../utils/responseSerializer');
@@ -187,9 +188,13 @@ const getProblemById = async (req, res) => {
     });
 
     if (video) {
+      // Solution videos are a Codzy Pro feature: others see that one exists.
+      const canWatch = isProActive(req.user);
       const responseData = serializeWithId({
         ...problem,
-        secureUrl: video.secureUrl,
+        hasVideo: true,
+        videoLocked: !canWatch,
+        secureUrl: canWatch ? video.secureUrl : undefined,
         thumbnailUrl: video.thumbnailUrl,
         duration: video.duration
       });

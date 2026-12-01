@@ -1,4 +1,5 @@
 const prisma = require('../config/prisma');
+const { proFields } = require('../utils/pro');
 const validate = require('../utils/validator');
 const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
@@ -69,7 +70,8 @@ const register = async (req, res) => {
         id: user.id,
         FirstName: user.FirstName,
         EmailId: user.EmailId,
-        role: user.role
+        role: user.role,
+        ...proFields(user)
       }
     });
 
@@ -128,7 +130,8 @@ const login = async (req, res) => {
         id: user.id,
         FirstName: user.FirstName,
         EmailId: user.EmailId,
-        role: user.role
+        role: user.role,
+        ...proFields(user)
       }
     });
 
@@ -206,7 +209,8 @@ const adminRegister = async (req, res) => {
         _id: user.id,
         id: user.id,
         EmailId: user.EmailId,
-        role: user.role
+        role: user.role,
+        ...proFields(user)
       }
     });
 

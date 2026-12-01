@@ -90,6 +90,12 @@ const InterviewDashboard = () => {
       navigate(`/interview/session/${response.session._id}`);
     } catch (error) {
       console.error('Error creating session:', error);
+      if (error.response?.data?.code === 'PRO_REQUIRED') {
+        toast.error('Hosting mock interviews needs Codzy Pro.');
+        setShowCreateModal(false);
+        navigate('/pricing');
+        return;
+      }
       toast.error(error.response?.data?.message || 'Failed to create interview session');
     } finally {
       setCreating(false);

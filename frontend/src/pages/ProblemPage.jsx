@@ -6,8 +6,10 @@ import SubmissionHistory from '../components/SubmissionHistory';
 import ChatAi from '../components/ChatAi';
 import Editorial from '../components/EditorialPage';
 import confetti from 'canvas-confetti';
+import { useSelector } from 'react-redux';
 import { 
   ArrowLeft, 
+  Crown, 
   Play, 
   Send, 
   Clock, 
@@ -55,6 +57,9 @@ const ProblemPage = () => {
   
   const [videoData, setVideoData] = useState(null);
   const [videoLoading, setVideoLoading] = useState(false);
+  const [videoChecked, setVideoChecked] = useState(false);
+  const [videoLocked, setVideoLocked] = useState(false);
+  const isProUser = useSelector((state) => Boolean(state.auth.user?.isPro));
   
   // Timer state
   const [timerSeconds, setTimerSeconds] = useState(0);
@@ -106,22 +111,32 @@ const ProblemPage = () => {
   // Fetch video data when editorial tab is opened
   useEffect(() => {
     const fetchVideoData = async () => {
-      if (activeLeftTab === 'editorial' && !videoData && !videoLoading) {
+      if (activeLeftTab === 'editorial' && !videoChecked && !videoLoading) {
         setVideoLoading(true);
         try {
           const response = await axiosClient.get(`/video/get/${problemId}`);
           setVideoData(response.data.video);
         } catch (error) {
-          console.error('Error fetching video:', error);
+          // 403 PRO_REQUIRED = a video exists but needs Pro; 404 = no video.
+          if (error.response?.data?.code === 'PRO_REQUIRED') setVideoLocked(true);
+          else if (error.response?.status !== 404) console.error('Error fetching video:', error);
           setVideoData(null);
         } finally {
+          setVideoChecked(true);
           setVideoLoading(false);
         }
       }
     };
 
     fetchVideoData();
-  }, [activeLeftTab, problemId, videoData, videoLoading]);
+  }, [activeLeftTab, problemId, videoChecked, videoLoading]);
+
+  // Re-check the video when the problem or the user's Pro status changes.
+  useEffect(() => {
+    setVideoChecked(false);
+    setVideoLocked(false);
+    setVideoData(null);
+  }, [problemId, isProUser]);
 
   // Update initial code when language changes
   useEffect(() => {
@@ -428,6 +443,18 @@ const ProblemPage = () => {
                 {videoLoading ? (
                   <div className="py-12 flex justify-center">
                     <div className="w-6 h-6 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin" />
+                  </div>
+                ) : videoLocked ? (
+                  <div className="p-8 rounded-2xl bg-gradient-to-b from-amber-500/10 to-zinc-900/50 border border-amber-500/20 text-center space-y-3">
+                    <Crown className="w-8 h-8 text-amber-400 mx-auto" />
+                    <p className="text-sm font-semibold text-zinc-200">Solution video is a Pro feature</p>
+                    <p className="text-xs text-zinc-400">Upgrade to Codzy Pro to watch the full video breakdown for this problem.</p>
+                    <button
+                      onClick={() => navigate('/pricing')}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold text-zinc-950 bg-gradient-to-r from-amber-300 to-amber-500 hover:from-amber-200 hover:to-amber-400 transition-all"
+                    >
+                      <Crown className="w-3.5 h-3.5" /> See Pro plans
+                    </button>
                   </div>
                 ) : videoData ? (
                   <Editorial 

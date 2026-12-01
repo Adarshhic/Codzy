@@ -10,6 +10,8 @@ const aiRouter = require('./routes/aiChatting');
 const videoRouter = require('./routes/videoCreator');
 const studyGroupRouter = require('./routes/studyGroup');
 const interviewRouter = require('./routes/interview');
+const paymentRouter = require('./routes/payment');
+const { handleWebhook } = require('./controllers/payment');
 const cors = require('cors');
 const socketIo = require('socket.io');
 const http = require('http');
@@ -92,6 +94,9 @@ app.set('io', io);
 
 // --- Core middleware (must come before routes) ---
 app.use(cookieParser());
+// Razorpay webhook needs the raw body for signature checks, so it is
+// registered before express.json().
+app.post('/payment/webhook', express.raw({ type: 'application/json' }), handleWebhook);
 app.use(express.json());
 app.use(cors(corsOptions));
 
@@ -120,6 +125,7 @@ app.use('/ai', aiRouter);
 app.use('/study-groups', studyGroupRouter);
 app.use('/video', videoRouter);
 app.use('/interview', interviewRouter);
+app.use('/payment', paymentRouter);
 
 // --- Error handling middleware (must be last) ---
 app.use((err, req, res, next) => {

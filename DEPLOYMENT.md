@@ -65,6 +65,9 @@ Before deploying, ensure you have credentials for the following services:
    DATABASE_URL=postgresql://<user>:<password>@<host>:<port>/<database>?sslmode=require
    JWT_KEY=your_secure_jwt_secret_min_32_characters
    GEMINI_KEY=your_gemini_api_key
+   RAZORPAY_KEY_ID=rzp_test_xxxxxxxxxxxxxx
+   RAZORPAY_KEY_SECRET=your_razorpay_key_secret
+   RAZORPAY_WEBHOOK_SECRET=your_webhook_secret
    CLOUDINARY_CLOUD_NAME=your_cloudinary_cloud_name
    CLOUDINARY_API_KEY=your_cloudinary_api_key
    CLOUDINARY_API_SECRET=your_cloudinary_api_secret
@@ -129,6 +132,9 @@ Before deploying, ensure you have credentials for the following services:
 | `DATABASE_URL` | Yes | PostgreSQL connection string | `postgresql://user:pass@host:5432/db?sslmode=require` |
 | `JWT_KEY` | Yes | Secret key used for JWT signing & verification | `secret_key_123` |
 | `GEMINI_KEY` | Yes | Google Gemini AI API key | `AIza...` |
+| `RAZORPAY_KEY_ID` | For payments | Razorpay API key id (`rzp_test_...` in test mode) | `rzp_test_abc123` |
+| `RAZORPAY_KEY_SECRET` | For payments | Razorpay API key secret (server only) | `xyz...` |
+| `RAZORPAY_WEBHOOK_SECRET` | For payments | Secret set on the Razorpay webhook pointing at `https://<backend>/payment/webhook` (events: `payment.captured`, `order.paid`, `payment.failed`) | `whsec...` |
 | `CLOUDINARY_CLOUD_NAME` | Yes | Cloudinary account name | `mycloud` |
 | `CLOUDINARY_API_KEY` | Yes | Cloudinary API key | `123456789` |
 | `CLOUDINARY_API_SECRET` | Yes | Cloudinary API secret | `abc123...` |

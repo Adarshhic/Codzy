@@ -19,6 +19,7 @@ import LandingPage from "./pages/LandingPage.jsx";
 import Dashboard from "./pages/Dashboard.jsx";
 import InterviewDashboard from './pages/InterviewDashboard';
 import InterviewSessionPage from './pages/InterviewSessionPage';
+import Pricing from './pages/Pricing';
 function App() {
   const dispatch = useDispatch();
   const { isAuthenticated, user, loading } = useSelector((state) => state.auth);
@@ -134,6 +135,7 @@ function App() {
         />
         <Route path="/interview/dashboard" element={<InterviewDashboard />} />
         <Route path="/interview/session/:id" element={<InterviewSessionPage />} />
+        <Route path="/pricing" element={<Pricing />} />
       </Routes>
     </>
   );

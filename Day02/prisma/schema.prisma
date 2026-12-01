@@ -41,7 +41,10 @@ model User {
   password         String
   createdAt        DateTime             @default(now())
   updatedAt        DateTime             @updatedAt
+  proUntil         DateTime?            // Codzy Pro active until this time
 
+  payments         Payment[]
+  aiUsage          AiUsage[]
   problemsCreated  Problem[]            @relation("ProblemCreator")
   submissions      Submission[]
   solutionVideos   SolutionVideo[]
@@ -263,4 +266,38 @@ model BlacklistedToken {
 
   @@index([expiresAt])
   @@map("blacklisted_tokens")
+}
+
+// Razorpay payments for Codzy Pro. Amount is in paise.
+model Payment {
+  id                String    @id
+  userId            String
+  plan              String    // "monthly" | "yearly"
+  amount            Int
+  currency          String    @default("INR")
+  status            String    @default("created") // created | paid | failed
+  razorpayOrderId   String    @unique
+  razorpayPaymentId String?   @unique
+  proFrom           DateTime?
+  proUntil          DateTime?
+  paidAt            DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("payments")
+}
+
+// AI doubt-solver requests per user per day (UTC date "YYYY-MM-DD").
+model AiUsage {
+  userId String
+  day    String
+  count  Int    @default(0)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, day])
+  @@map("ai_usage")
 }

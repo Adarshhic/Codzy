@@ -58,9 +58,12 @@ function ChatAi({ problem }) {
             }]);
         } catch (error) {
             console.error("API Error:", error);
+            const limitHit = error.response?.data?.code === 'AI_LIMIT';
             setMessages(prev => [...prev, {
                 role: 'model',
-                parts: [{ text: "⚠️ **Error connecting to AI tutor**\n\nPlease verify your network or try again in a few moments." }],
+                parts: [{ text: limitHit
+                    ? `🔒 **Daily AI limit reached**\n\n${error.response.data.message}\n\n[Upgrade to Codzy Pro →](/pricing)`
+                    : "⚠️ **Error connecting to AI tutor**\n\nPlease verify your network or try again in a few moments." }],
                 timestamp: new Date(),
                 isError: true
             }]);
