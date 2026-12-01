@@ -8,7 +8,7 @@
 
 | Feature | Description |
 |---|---|
-| 🔐 **Auth** | JWT-based login/signup with httpOnly cookies; Redis token blacklist for secure logout |
+| 🔐 **Auth** | JWT-based login/signup with httpOnly cookies; PostgreSQL token blacklist for secure logout |
 | 🧩 **Problem Bank** | Admins create problems with visible & hidden test cases, starter code, and reference solutions |
 | ⚡ **Code Execution** | Submit in C++, Java, or JavaScript — executed via the **Piston API** with real-time verdict |
 | 📜 **Submission History** | Track all attempts with status (Accepted / Wrong Answer / Error), runtime, and memory |
@@ -28,7 +28,6 @@
 |---|---|
 | Node.js + Express 5 | REST API server |
 | MongoDB + Mongoose | Primary database |
-| Redis | Token blacklist (logout invalidation) |
 | Socket.io | Real-time group messaging & live sessions |
 | Piston API | Remote code execution (C++, Java, JS) |
 | Google Gemini 2.5 Flash (`@google/genai`) | AI doubt-solving tutor |
@@ -67,7 +66,6 @@ Codzy-main/
 │       ├── index.js                # Entry point, Express + Socket.io setup
 │       ├── config/
 │       │   ├── db.js               # MongoDB connection
-│       │   ├── redis.js            # Redis client
 │       │   └── stream.js           # Stream Video & Chat clients
 │       ├── controllers/
 │       │   ├── userAuthent.js      # Signup, signin, logout
@@ -137,7 +135,6 @@ Codzy-main/
 ### Prerequisites
 - Node.js v18+
 - MongoDB instance (local or Atlas)
-- Redis instance (local or Redis Cloud)
 - [Piston API](https://piston.readthedocs.io/) (self-hosted or public endpoint)
 - Google Gemini API key
 - Stream account (Video + Chat) — [getstream.io](https://getstream.io)
@@ -166,7 +163,6 @@ Create a `.env` file in `Day02/`:
 ```env
 PORT=3000
 MONGO_URI=mongodb://localhost:27017/codzy
-REDIS_URL=redis://localhost:6379
 JWT_SECRET=your_jwt_secret
 
 # Google Gemini
@@ -268,7 +264,7 @@ Frontend runs at `http://localhost:5173`.
 
 - Passwords hashed with **bcrypt**.
 - Login returns a **JWT** stored in an **httpOnly cookie**.
-- Logout adds the token to a **Redis blacklist** to prevent reuse.
+- Logout adds a hash of the token to the **`blacklisted_tokens` table** (expired rows are pruned automatically) to prevent reuse.
 - Two middleware roles: `userMiddleware` (all logged-in users) and `adminMiddleware` (admin-only routes).
 
 ---

@@ -1,6 +1,6 @@
 const jwt = require('jsonwebtoken');
 const prisma = require('../config/prisma');
-const redisClient = require('../config/redis');
+const { isTokenBlocked } = require('../utils/tokenBlacklist');
 
 const adminMiddleware = async (req, res, next) => {
   try {
@@ -13,17 +13,10 @@ const adminMiddleware = async (req, res, next) => {
       });
     }
 
-    try {
-      if (redisClient.isOpen) {
-        const isBlocked = await redisClient.exists(`token:${token}`);
-        if (isBlocked) {
-          return res.status(401).json({
-            message: 'Unauthorized: Token is blocked'
-          });
-        }
-      }
-    } catch (redisErr) {
-      console.warn('Redis check error in adminMiddleware:', redisErr.message);
+    if (await isTokenBlocked(token)) {
+      return res.status(401).json({
+        message: 'Unauthorized: Token is blocked'
+      });
     }
 
     const payload = jwt.verify(token, process.env.JWT_KEY);

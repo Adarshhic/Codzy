@@ -2,7 +2,6 @@ const express = require('express');
 const app = express();
 require('dotenv').config();
 const main = require('./config/db');
-const redisClient = require('./config/redis');
 const cookieParser = require('cookie-parser');
 const userAuthRouter = require('./routes/userAuth');
 const problemRouter = require('./routes/problemCreator');
@@ -137,15 +136,6 @@ const initializeConnections = async () => {
   try {
     // 1️⃣ Connect PostgreSQL via Prisma
     await main();
-
-    // 2️⃣ Connect Redis (optional cache/blacklist layer - non-blocking)
-    if (process.env.REDIS_URL || process.env.REDIS_HOST) {
-      try {
-        await redisClient.connect();
-      } catch (redisErr) {
-        console.warn('⚠️ Redis connection failed (running without token blacklist cache):', redisErr.message);
-      }
-    }
 
     server.listen(PORT, () => {
       console.log(`🚀 Server running on port ${PORT} [${process.env.NODE_ENV || 'development'}]`);

@@ -2,7 +2,7 @@ const prisma = require('../config/prisma');
 const validate = require('../utils/validator');
 const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
-const redisClient = require('../config/redis');
+const { blockToken } = require('../utils/tokenBlacklist');
 const { generateId } = require('../utils/idGenerator');
 
 const getCookieOptions = () => {
@@ -144,12 +144,9 @@ const logout = async (req, res) => {
     if (token) {
       try {
         const payload = jwt.decode(token);
-        if (payload && payload.exp) {
-          await redisClient.set(`token:${token}`, 'blocked');
-          await redisClient.expireAt(`token:${token}`, payload.exp);
-        }
-      } catch (redisErr) {
-        console.warn('Redis logout blacklist warning:', redisErr.message);
+        await blockToken(token, payload?.exp);
+      } catch (blacklistErr) {
+        console.warn('Logout blacklist warning:', blacklistErr.message);
       }
     }
 

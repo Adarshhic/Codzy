@@ -254,3 +254,13 @@ model InterviewSession {
   @@index([status, candidateId])
   @@map("interview_sessions")
 }
+
+// Logged-out JWTs (SHA-256 hashes), checked by the auth middlewares.
+// Expired rows are pruned by src/utils/tokenBlacklist.js.
+model BlacklistedToken {
+  tokenHash String   @id
+  expiresAt DateTime
+
+  @@index([expiresAt])
+  @@map("blacklisted_tokens")
+}

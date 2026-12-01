@@ -1,6 +1,6 @@
 const jwt = require('jsonwebtoken');
 const prisma = require('../config/prisma');
-const redisClient = require('../config/redis');
+const { isTokenBlocked } = require('../utils/tokenBlacklist');
 
 const userMiddleware = async (req, res, next) => {
   try {
@@ -13,18 +13,11 @@ const userMiddleware = async (req, res, next) => {
       });
     }
 
-    // 1️⃣ Check Redis blacklist
-    try {
-      if (redisClient.isOpen) {
-        const isBlocked = await redisClient.exists(`token:${token}`);
-        if (isBlocked) {
-          return res.status(401).json({
-            message: 'Unauthorized: Token is blocked'
-          });
-        }
-      }
-    } catch (redisErr) {
-      console.warn('Redis check error in userMiddleware:', redisErr.message);
+    // 1️⃣ Check logout blacklist (PostgreSQL)
+    if (await isTokenBlocked(token)) {
+      return res.status(401).json({
+        message: 'Unauthorized: Token is blocked'
+      });
     }
 
     // 2️⃣ Verify JWT

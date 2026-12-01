@@ -22,7 +22,6 @@ Before deploying, ensure you have credentials for the following services:
 | Service | Purpose | Setup Link / Steps |
 |---|---|---|
 | **PostgreSQL Database** | Primary Database | Provision a free PostgreSQL database on [Neon](https://neon.tech), [Supabase](https://supabase.com), [Railway](https://railway.app), or [AWS RDS], and get your `postgresql://...` connection string. |
-| **Upstash / Redis Cloud** | Token Blacklist & Session Store | Create a free Redis instance on [Upstash](https://upstash.com/) or [Redis Cloud](https://redis.io/cloud/) and copy the `rediss://...` connection URL. |
 | **Stream.io** | Video Calls & Live Chat | Create an app on [Stream.io](https://getstream.io/) and get your `STREAM_API_KEY` and `STREAM_API_SECRET`. |
 | **Google Gemini AI** | AI Problem Solving / Hints | Generate an API key from [Google AI Studio](https://aistudio.google.com/). |
 | **Cloudinary** | Video / Media Storage | Get your `Cloud Name`, `API Key`, and `API Secret` from [Cloudinary Console](https://cloudinary.com/). |
@@ -65,7 +64,6 @@ Before deploying, ensure you have credentials for the following services:
    CLIENT_URL=https://your-frontend.vercel.app
    DATABASE_URL=postgresql://<user>:<password>@<host>:<port>/<database>?sslmode=require
    JWT_KEY=your_secure_jwt_secret_min_32_characters
-   REDIS_URL=rediss://default:<password>@<host>:<port>
    GEMINI_KEY=your_gemini_api_key
    CLOUDINARY_CLOUD_NAME=your_cloudinary_cloud_name
    CLOUDINARY_API_KEY=your_cloudinary_api_key
@@ -130,7 +128,6 @@ Before deploying, ensure you have credentials for the following services:
 | `CLIENT_URL` | Yes | Allowed frontend origin(s) (comma-separated if multiple) | `https://codzy.vercel.app` |
 | `DATABASE_URL` | Yes | PostgreSQL connection string | `postgresql://user:pass@host:5432/db?sslmode=require` |
 | `JWT_KEY` | Yes | Secret key used for JWT signing & verification | `secret_key_123` |
-| `REDIS_URL` | Yes | Redis connection URL for token blacklisting | `rediss://default:...` |
 | `GEMINI_KEY` | Yes | Google Gemini AI API key | `AIza...` |
 | `CLOUDINARY_CLOUD_NAME` | Yes | Cloudinary account name | `mycloud` |
 | `CLOUDINARY_API_KEY` | Yes | Cloudinary API key | `123456789` |
